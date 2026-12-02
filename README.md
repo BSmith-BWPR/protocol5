@@ -94,6 +94,10 @@ In the example above, `fromOID` for Reach 3 is the `OBJECTID` of Reach 2, `fromO
 
 ---
 
+- **Symbology Matching (`Match raster symbology to input DEM`):** Intended for use when your reference DEM has a fixed min/max elevation range configured in the map. Enabling this option syncs the output equilibrium raster to that fixed min/max stretch and color ramp so modeled channels can be visually compared directly against the reference DEM right away.
+
+---
+
 ## Outputs
 
 - **Equilibrium Raster:** Elevation surface (feet) matching the cell size, snap grid, and spatial reference of the input reference DEM.
