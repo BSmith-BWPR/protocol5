@@ -1,0 +1,12 @@
+# Python bytecode & cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# ArcGIS Pro / Geodatabase temporary & lock files
+*.lock
+*.sr.lock
+*.xml.bak
+
+# Local scratch & test outputs (optional — keep if you test inside the repo folder)
+scratch/
