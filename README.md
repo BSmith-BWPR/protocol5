@@ -1,101 +1,109 @@
-# Repository
-Python toolbox for Protocol 5 Crediting for outfall gully restoration projects
+# Protocol 5 Outfall Crediting Toolbox
 
-Included here is the Python Toolbox and the file geodatabase (zipped) containing an empty line feature class template for use with the tool.
+Python toolbox (`*.pyt`) for ArcGIS Pro that models equilibrium channel geometry and estimates annual prevented sediment volume credits for outfall and gully restoration projects under Protocol 5.
 
-Also included are PDFs of the Expert Panel and MDOT documents for Protocol 5.
+Included in this repository:
+- `Protocol5.pyt`: ArcGIS Pro Python Toolbox containing the **Protocol 5 Equilibrium Channel** tool.
+- `P5LineTemplate.gdb.zip`: File geodatabase containing an empty polyline template feature class pre-configured with all required Protocol 5 fields.
+- Reference guidance PDFs from the Chesapeake Bay Expert Panel and Maryland Department of Transportation State Highway Administration (MDOT SHA).
 
-# Protocol 5 Tool
+---
+
 ## Background
 
-The Expert Panel document Recommendations for Crediting Outfall and Gully Stabilization Projects in the Chesapeake Bay Watershed defines the crediting mechanism of Protocol 5 (Alternative Prevented Sediment for Outfalls).  This approach accounts for sediment loss through vertical incision at outfalls and gullies.  Credit is estimated by comparing existing channel conditions to modeled equilibrium channel conditions. For more information on the Protocol, please review the [Expert Panel guidance](https://www.chesapeakebay.net/channel_files/37043/approval_draft_outfall_restoration_memo_070119.pdf). 
+The Expert Panel report *Recommendations for Crediting Outfall and Gully Stabilization Projects in the Chesapeake Bay Watershed* establishes **Protocol 5 (Alternative Prevented Sediment for Outfalls)** to quantify sediment loss prevented by stabilizing vertically incising outfalls and gullies. Crediting is calculated by comparing the existing channel DEM against a modeled stable equilibrium channel surface. For full methodology details, see the [Chesapeake Bay Expert Panel Guidance](https://www.chesapeakebay.net/channel_files/37043/approval_draft_outfall_restoration_memo_070119.pdf).
 
-This python toolbox produces GIS raster and polygon data for the modeled equilibrium channel condition.  Total sediment volume is converted to an annual sediment volume credit, assuming 50% efficiency and a 30 year time window as outlined in the Expert Panel document.
+This toolbox outputs:
+1. A modeled **equilibrium channel elevation raster** (constrained so modeled elevations never exceed the existing reference DEM).
+2. An **equilibrium channel extent polygon** containing `Vol_yr`, the annual sediment volume credit (ft³/yr), assuming **50% crediting efficiency over a 30-year window** (`Total Cut Volume / 60`).
 
+---
 
 ## Requirements
 
-- ArcGIS Pro 2.x
--	Spatial Analyst and 3D Analyst extensions 
--	Python
+- **ArcGIS Pro** (3.x recommended; compatible with 2.x)
+- **Spatial Analyst** extension
+- Python libraries included with default ArcGIS Pro environments (`arcpy`, `numpy`, `scipy`, `matplotlib`)
 
+---
 
-## Use
+## Usage
 
-The tool is designed to be run for a single restoration project, but a project can contain multiple line features with different attributes.  Processing time is dependent on the number of vertices in the input line feature, so using the fewest vertices necessary to accurately capture channel geometry will shorten computation time.
+1. **Prepare Input Centerlines:** Copy the template polyline feature class from `P5LineTemplate.gdb` and digitize one or more reach centerlines along the channel thalweg.
+   - Draw lines **uphill** from the downstream grade control to the upstream extent (or enable **Check for / enforce uphill line direction** to automatically flip downhill features).
+   - Use only as many vertices as needed to capture channel planform bends; fewer vertices reduce computation time.
+2. **Spatial Reference & Units:** Both the input line feature class and reference DEM must share the **same projected coordinate system in Feet** (vertical DEM units must also be in Feet). Recommended CRS: `NAD 1983 HARN StatePlane Maryland FIPS 1900 US Feet` (`WKID 2893`).
+3. **Slope Convention:** Enter all slope attributes in **V:H** format (rise over run, where smaller values represent flatter slopes).
 
-Line segments should be drawn uphill – beginning at the downstream grade control and ending at the upstream extent.  The tool will reverse any downhill lines if the box “Check for / enforce uphill line direction” is selected.  This box is unselected by default to reduce processing time.
+---
 
-DEM vertical units must be in Feet. Map units must be in Feet.  The preferred spatial reference is WKID 2893 (NAD 1983 HARN StatePlane Maryland FIPS 1900 US Feet). Output rasters and feature classes will use this spatial reference.
+## Input Attribute Schema
 
-Slope inputs should be in V:H format (where lower values correspond to shallower slopes).
+The template feature class in `P5LineTemplate.gdb` includes all required attribute fields.
 
+### Core Reach Attributes (Required for All Features)
 
-## Geodatabase with Template Line Feature Class
+| Field Name | Description | Units / Notes |
+| :--- | :--- | :--- |
+| `bedType` | Bed material classification | `Custom`, `Cohesive`, `Sand and Gravel`, or `Coarser Than Sand` |
+| `exBottomWidth` | Existing channel bottom width | Feet |
+| `exBankHeight` | Existing channel bank height | Feet |
+| `eqBankSlope` | Equilibrium bank side slope | V:H (default `0.568`) |
+| `exBedSlope` | Existing channel bed slope | V:H (optional; auto-calculated from reference DEM if blank or `0`) |
+| `fromOID` | Downstream connected reach `OBJECTID` | Required only when using **Continuous** reach connectivity |
 
-The ‘P5LineTemplate.gdb’ geodatabase contains a line feature class with all the required fields.  The following fields must be populated for each feature:
-- exBottomWidth:	Existing channel bottom width (feet)
-- exBankHeight:	Existing channel bank height (feet)
-- exBedSlope:	Existing channel bed slope (feet)
-- bedType:	Bed Material.  (Custom, Cohesive, Sand and Gravel, Coarser than Sand)
-- eqBankSlope:	Equilibrium bank slope (V:H), Default 0.568
+### Bed-Material-Specific Attributes
 
-## Estimating Equilibrium Slope Based On Bed Material
-Equilibrium slope is estimated from channel properties.  Depending on the bed material type, different parameters are required to estimate equilibrium slope.  The four options for bed type, and associated required fields, are shown below.
-1. Custom
-    - eqBedSlope:	Equilibrium channel bed slope, entered directly by the user
+Equilibrium bed slope (`eqBedSlope`) is automatically computed from reach hydraulics and written back to the input feature class based on `bedType`:
 
-2. Cohesive
-    - drainageAcres:	The contributing drainage area to the reach, in acres
+1. **`Custom`**
+   - `eqBedSlope`: User-defined equilibrium channel bed slope (V:H).
 
-3. Sand and Gravel
-    - exBankSlope:	Existing bank slope / channel side slope (V:H)
-    - manningsN:	Manning’s roughness coefficient n, default 0.025
-    - flowRate:	10-year flow rate (CFS)
-    - initialValDepth:	Initial estimate of normal depth (feet), default 0.2
+2. **`Cohesive`**
+   - `drainageAcres`: Contributing drainage area to the reach (acres).
 
-4. Coarser Than Sand
-    - manningsN:	Manning’s roughness coefficient, n, default 0.025
-    - shieldsParam:	Shield’s parameter, θc
-    - critBedParam:	Critical bed material size, Dc (feet)
-    - chanFormDischperUnitWidth:	Channel forming discharge per unit width, q (feet2/second)
-    - designDisch:	Design discharge, Qd (CFS)
-    - meanGrainSize:	Mean grain size Dm (mm)
-    - medGrainSize:	Median grain size D50 (mm)
+3. **`Sand and Gravel`**
+   - `exBankSlope`: Existing channel bank side slope (V:H).
+   - `manningsN`: Manning's roughness coefficient *n* (default `0.025`).
+   - `flowRate`: 10-year peak discharge (cfs).
+   - `initialValDepth`: Initial depth seed for normal depth solver (feet, default `0.2`).
 
-See the MDOT SHA document Alternative Headwater Channel and Outfall Crediting Protocol for additional information.
+4. **`Coarser Than Sand`** *(averages the four NRCS TS14B coarse-bed equilibrium slope equations: Manning-Shields, Meyer-Peter & Müller, Schoklitsch, and Henderson)*
+   - `manningsN`: Manning's roughness coefficient *n* (default `0.025`).
+   - `shieldsParam`: Shields parameter θ<sub>c</sub>.
+   - `critBedParam`: Critical bed material size *D*<sub>c</sub>, represented by *D*<sub>90</sub> (**feet**).
+   - `medGrainSize`: Median bed grain size *D*<sub>50</sub> (**feet** — *note units per NRCS TS14B*).
+   - `meanGrainSize`: Mean bed grain size *D*<sub>m</sub> (**millimeters** — *note units per NRCS TS14B*).
+   - `chanFormDischperUnitWidth`: Channel-forming discharge per unit width *q* (ft²/s).
+   - `designDisch`: Design discharge *Q*<sub>d</sub> (ft³/s).
 
+*(Refer to the included MDOT SHA document **Alternative Headwater Channel and Outfall Crediting Protocol** for parameter selection guidance.)*
 
-## Reach Connectivity – Continuous Equilibrium Elevation
-A project may contain reaches with different channel attributes that must be represented by multiple connected line features.  The tool parameter Reach Connectivity Method has two options:
-1. Segmented – Reaches are processed in distinct segments, using the DEM for initial elevation
-2. Continuous – Reaches are processed as a connected channel, where the initial elevation is determined by the final elevation of the downstream connected reach
+---
 
-![image](https://user-images.githubusercontent.com/103444219/173117388-b73a76e2-83df-45bf-a954-0124318f59a0.png)
+## Reach Connectivity Modes
 
+Projects spanning multiple reaches with changing geometry or bed material can be modeled using two connectivity options:
 
-If using the continuous method, the fromOID field in the template line feature class must be populated.  In the example above, the fromOID value of Reach 3 would be the ObjectID of Reach 2, and the fromOID value of Reach 2 would be the ObjectID of Reach 1.  A feature does not need a value in the fromOID field if its initial elevation is determined by the DEM and not another feature (in the example above, fromOID for Reach 1 would be blank). 
+1. **Segmented (use DEM for initial Z):** Each reach initializes its starting bed elevation independently from the minimum reference DEM elevation along that feature.
+2. **Continuous (link using fromOID):** Reaches are processed in downstream-to-upstream order. Each reach initializes its starting bed elevation from the final modeled equilibrium elevation of the downstream reach specified in `fromOID`. Leave `fromOID` blank (`NULL`) for the downstream-most reach.
 
-## Output
-The tool generates raster and polygon feature class output.  The default output workspace is the Scratch Geodatabase environment variable.
+![Reach Connectivity Diagram](https://user-images.githubusercontent.com/103444219/173117388-b73a76e2-83df-45bf-a954-0124318f59a0.png)
 
-The raster output is in feet, with a cell size of 1 foot.
+In the example above, `fromOID` for Reach 3 is the `OBJECTID` of Reach 2, `fromOID` for Reach 2 is the `OBJECTID` of Reach 1, and `fromOID` for Reach 1 is left blank (`NULL`).
 
-The polygon feature class is the extent of the equilibrium channel raster. It contains a field Vol_yr containing the annual credit volume in cubic feet, assuming a 30 year period and 50% efficiency.
+---
 
-# Set Raster Symbology Tool
-The Python toolbox also includes the Set Raster Symbology Tool.  This tool applies a uniform symbology to multiple raster layers with a single operation:
+## Outputs
 
-- Primary Symbology: 	Stretch
-- Stretch Type: 		Minimum Maximum
-- Statistics: 		Custom
-- Min / Max values: 	User Defined
-- Color Ramp: 		User Defined
+- **Equilibrium Raster:** Elevation surface (feet) matching the cell size, snap grid, and spatial reference of the input reference DEM.
+- **Equilibrium Polygon:** Dissolved channel boundary containing `Vol_yr` (ft³/yr of prevented sediment credit).
 
-Note that due to the limitations of the python CIM functions, the changes made to the ‘Statistics’ tab in the Symbology Window will not appear until closing and reopening the project, even though the raster symbology itself will immediately update.
+---
 
-# Disclaimer
-By acceptance of the GIS material, you agree as follows: 
-The GIS material (the “material”) is made available by Anne Arundel County, Maryland (the “County”) as a public service. The material is for reference purposes only, and the County makes no representatives, warranties, or guarantees of the accuracy of the material. THE COUNTY MAKES NO AND DISCLAIMS ALL EXPRESS AND IMPLIED WARRANTIES RELATING TO THE MATERIAL, INCLUDING WARRANTIES OF MERCHANTABILITY, INTEGRATION, TITLE, AND FITNESS FOR A PARTICULAR PURPOSE. You release the County, its agents, servants, and employees, from any and all liability related to the material or any of it, including its accuracy, availability, use, and misuse. In no event shall the County be liable for any direct, indirect, incidental, consequential, or other damages, including savings, profits, fees, costs, loss of data, or business interruption, related in any way to the material or any of it, including its accuracy, availability, use, and misuse. 
-The material is in the public domain and may be copied without permission. Citation to the source is requested. 
-Any errors or omissions in the material should be reported to the Anne Arundel County Bureau of Watershed Protection and Restoration, TMDL Support Group. 
+## Disclaimer
+
+By acceptance of the GIS material, you agree as follows:
+The GIS material (the "material") is made available by Anne Arundel County, Maryland (the "County") as a public service. The material is for reference purposes only, and the County makes no representatives, warranties, or guarantees of the accuracy of the material. THE COUNTY MAKES NO AND DISCLAIMS ALL EXPRESS AND IMPLIED WARRANTIES RELATING TO THE MATERIAL, INCLUDING WARRANTIES OF MERCHANTABILITY, INTEGRATION, TITLE, AND FITNESS FOR A PARTICULAR PURPOSE. You release the County, its agents, servants, and employees, from any and all liability related to the material or any of it, including its accuracy, availability, use, and misuse. In no event shall the County be liable for any direct, indirect, incidental, consequential, or other damages, including savings, profits, fees, costs, loss of data, or business interruption, related in any way to the material or any of it, including its accuracy, availability, use, and misuse.
+The material is in the public domain and may be copied without permission. Citation to the source is requested.
+Any errors or omissions in the material should be reported to the Anne Arundel County Bureau of Watershed Protection and Restoration, TMDL Support Group.
